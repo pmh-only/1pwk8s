@@ -19,7 +19,7 @@ func TestCredentialAuthentication(t *testing.T) {
 	if err := client.Add(agent.AddedKey{PrivateKey: privateKey}); err != nil {
 		t.Fatal(err)
 	}
-	key, err := findKey(client, "")
+	key, err := findKey(client, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

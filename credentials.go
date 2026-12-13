@@ -67,7 +67,7 @@ func setAgentDeadline(conn net.Conn) error {
 	return nil
 }
 
-func findKey(client agent.ExtendedAgent, fingerprint string) (*agent.Key, error) {
+func findKey(client agent.ExtendedAgent, fingerprint string, menu *terminalMenu) (*agent.Key, error) {
 	keys, err := client.List()
 	if err != nil {
 		return nil, fmt.Errorf("list ssh-agent keys: %w", err)
@@ -97,8 +97,23 @@ func findKey(client agent.ExtendedAgent, fingerprint string) (*agent.Key, error)
 	case 1:
 		return supported[0], nil
 	default:
-		return selectKey(supported)
+		return selectKey(supported, menu)
 	}
+}
+
+func selectKey(keys []*agent.Key, menu *terminalMenu) (*agent.Key, error) {
+	if menu == nil {
+		return nil, errors.New("multiple supported SSH keys are loaded; run ssh-add -l and select one with --key")
+	}
+	options := make([]string, len(keys))
+	for index, key := range keys {
+		options[index] = fmt.Sprintf("%s %s %q", key.Type(), ssh.FingerprintSHA256(key), key.Comment)
+	}
+	choice, err := menu.choose("Select an SSH key:", options)
+	if err != nil {
+		return nil, fmt.Errorf("SSH key: %w", err)
+	}
+	return keys[choice], nil
 }
 
 func credentialCipher(client agent.ExtendedAgent, key *agent.Key, salt []byte) (cipher.AEAD, error) {
@@ -171,7 +186,7 @@ func openCredential(client agent.ExtendedAgent, name string, data []byte) (*auth
 	if stored.Fingerprint == "" || len(stored.Salt) != saltSize {
 		return nil, errors.New("invalid encrypted credential header")
 	}
-	key, err := findKey(client, stored.Fingerprint)
+	key, err := findKey(client, stored.Fingerprint, nil)
 	if err != nil {
 		return nil, err
 	}

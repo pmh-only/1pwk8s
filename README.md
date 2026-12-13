@@ -30,12 +30,15 @@ With `SSH_AUTH_SOCK` set and an Ed25519 or RSA key loaded in your agent:
 kubectl get namespaces
 ```
 
-`encrypt` defaults to the current context's user in `$KUBECONFIG` (if it names a
-single file) or `~/.kube/config`. Use `--kubeconfig` and `--user` to select a
-specific file and user. When multiple supported keys are loaded and `--key` is
-omitted, the terminal menu shows each key's type, fingerprint, and comment.
-Enter its number to select it, or `q` to cancel. For scripts, use `ssh-add -l`
-to find the fingerprint and pass it as `--key SHA256:...`.
+`encrypt` reads `$KUBECONFIG` (if it names a single file) or `~/.kube/config`.
+Use `--kubeconfig` to choose a file. Without `--user`, `encrypt` offers a user
+menu in a terminal if the file has multiple users, and otherwise defaults to the
+current context's user. Pass `--user NAME` to choose directly.
+
+When multiple supported SSH keys are loaded and `--key` is omitted, the key
+menu shows each key's type, fingerprint, and comment. In either menu, enter a
+number to select an entry or `q` to cancel. For scripts, use `ssh-add -l` to find
+the fingerprint and pass it as `--key SHA256:...`.
 
 The command rewrites the selected user as an exec plugin and records the
 binary's absolute path. The encrypted file is tied to the chosen key and is

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 
 	"golang.org/x/crypto/ssh/agent"
 	authv1 "k8s.io/client-go/pkg/apis/clientauthentication/v1"
@@ -58,12 +59,12 @@ func encryptUser(home, configPath, name, fingerprint string) (string, error) {
 		// Some parse errors include portions of the input containing credentials.
 		return "", fmt.Errorf("could not parse kubeconfig %q", configPath)
 	}
+	menu := newTerminalMenu()
 	if name == "" {
-		context := config.Contexts[config.CurrentContext]
-		if context == nil || context.AuthInfo == "" {
-			return "", errors.New("the current context has no user; select one with --user")
+		name, err = kubeconfigUser(config, menu)
+		if err != nil {
+			return "", err
 		}
-		name = context.AuthInfo
 	}
 	user := config.AuthInfos[name]
 	if user == nil {
@@ -100,7 +101,7 @@ func encryptUser(home, configPath, name, fingerprint string) (string, error) {
 	}
 	defer conn.Close()
 	client := agent.NewClient(conn)
-	key, err := findKey(client, fingerprint)
+	key, err := findKey(client, fingerprint, menu)
 	if err != nil {
 		return "", err
 	}
@@ -136,6 +137,40 @@ func encryptUser(home, configPath, name, fingerprint string) (string, error) {
 		return "", err
 	}
 	return destination, nil
+}
+
+func kubeconfigUser(config *clientcmdapi.Config, menu *terminalMenu) (string, error) {
+	var currentUser string
+	if context := config.Contexts[config.CurrentContext]; context != nil {
+		currentUser = context.AuthInfo
+	}
+	if menu != nil {
+		names := make([]string, 0, len(config.AuthInfos))
+		for name, user := range config.AuthInfos {
+			if name != "" && user != nil {
+				names = append(names, name)
+			}
+		}
+		if len(names) > 1 {
+			sort.Strings(names)
+			options := make([]string, len(names))
+			for index, name := range names {
+				options[index] = fmt.Sprintf("%q", name)
+				if name == currentUser {
+					options[index] += " (current context)"
+				}
+			}
+			choice, err := menu.choose("Select a kubeconfig user:", options)
+			if err != nil {
+				return "", fmt.Errorf("kubeconfig user: %w", err)
+			}
+			return names[choice], nil
+		}
+	}
+	if currentUser == "" {
+		return "", errors.New("the current context has no user; select one with --user")
+	}
+	return currentUser, nil
 }
 
 func extractCredentials(user *clientcmdapi.AuthInfo, configDir string) (*authv1.ExecCredentialStatus, error) {
