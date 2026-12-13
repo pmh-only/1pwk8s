@@ -6,6 +6,11 @@ and configures `kubectl` to decrypt them on demand using a key loaded in
 
 ## Install
 
+Download a prebuilt binary for Linux or macOS (amd64 or arm64) from
+[GitHub Releases](https://github.com/pmh-only/1pwk8s/releases), then extract it
+and place `1pwk8s` on your `PATH`. Each push to `main` publishes a release
+tagged with the commit SHA.
+
 With Go 1.26+ on a Unix system:
 
 ```sh
