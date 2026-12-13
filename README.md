@@ -1,0 +1,53 @@
+# 1pwk8s
+
+1pwk8s moves a kubeconfig user's credentials to `~/.kube/credentials/<name>.enc`
+and configures `kubectl` to decrypt them on demand using a key loaded in
+`ssh-agent`.
+
+## Install
+
+With Go 1.26+ on a Unix system:
+
+```sh
+go install github.com/pmh-only/1pwk8s@latest
+```
+
+Add your Go bin directory to `PATH`: `$GOBIN` if set, or `$(go env GOPATH)/bin`
+by default. From a local checkout, you can install with `go install .`.
+`go get` manages module dependencies; `go install` installs executables.
+
+## Use
+
+With `SSH_AUTH_SOCK` set and an Ed25519 or RSA key loaded in your agent:
+
+```sh
+1pwk8s encrypt
+kubectl get namespaces
+```
+
+`encrypt` defaults to the current context's user in `$KUBECONFIG` (if it names a
+single file) or `~/.kube/config`. Use `--kubeconfig` and `--user` to select a
+specific file and user. When multiple supported keys are loaded, use `ssh-add -l`
+to find the fingerprint and pass it as `--key SHA256:...`.
+
+The command rewrites the selected user as an exec plugin and records the
+binary's absolute path. The encrypted file is tied to the chosen key and is
+never overwritten. User names are escaped as needed to form a single filename.
+For manual decryption, run `1pwk8s decrypt NAME`. This
+prints a plaintext Kubernetes `ExecCredential` JSON object to stdout; normal
+`kubectl` use reads it through a pipe.
+
+## Supported credentials
+
+- Inline bearer tokens.
+- Client certificate and key pairs, embedded in kubeconfig or referenced by
+  file paths. File-backed pairs are snapshotted; the original PEM files remain
+  in place.
+
+`tokenFile`, username/password, auth-provider, and existing exec entries are
+rejected. Other users and contexts are preserved when kubeconfig is reserialized.
+
+Each file uses AES-256-GCM with a key derived from an SSH-agent signature of a
+random, application-specific challenge. The SSH private key stays in the
+agent, and the signature is never saved. Decryption requires access to an agent
+holding the same key.
