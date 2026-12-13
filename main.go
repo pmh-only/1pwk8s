@@ -14,13 +14,14 @@ import (
 )
 
 const usage = `Usage:
-  1pwk8s encrypt [--kubeconfig PATH] [--user NAME] [--key SHA256:FINGERPRINT]
-  1pwk8s decrypt [--] NAME
+  1pwk8s encrypt [--wsl] [--kubeconfig PATH] [--user NAME] [--key SHA256:FINGERPRINT]
+  1pwk8s decrypt [--wsl] [--] NAME
 
 Encrypt defaults to the current context's user. In a terminal, it prompts
 when multiple kubeconfig users or supported SSH keys are available. Use --user
 or --key to skip the corresponding menu. Decrypt prints a Kubernetes
-ExecCredential and is called automatically by kubectl.`
+ExecCredential and is called automatically by kubectl. Use --wsl to connect
+to the Windows OpenSSH agent from WSL.`
 
 const execAPIVersion = "client.authentication.k8s.io/v1"
 
@@ -47,6 +48,7 @@ func run(args []string, stdout io.Writer) error {
 
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
+	wsl := flags.Bool("wsl", false, "connect to the Windows OpenSSH agent from WSL")
 	var file, user, fingerprint string
 	if command == "encrypt" {
 		flags.StringVar(&file, "kubeconfig", "", "path to the kubeconfig")
@@ -69,7 +71,7 @@ func run(args []string, stdout io.Writer) error {
 		if flags.NArg() != 1 || flags.Arg(0) == "" {
 			return errors.New(usage)
 		}
-		return decryptUser(home, flags.Arg(0), stdout)
+		return decryptUser(home, flags.Arg(0), *wsl, stdout)
 	}
 	if flags.NArg() != 0 {
 		return errors.New(usage)
@@ -79,7 +81,7 @@ func run(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	destination, err := encryptUser(home, path, user, fingerprint)
+	destination, err := encryptUser(home, path, user, fingerprint, *wsl)
 	if err != nil {
 		return err
 	}
@@ -87,12 +89,12 @@ func run(args []string, stdout io.Writer) error {
 	return err
 }
 
-func decryptUser(home, name string, stdout io.Writer) error {
+func decryptUser(home, name string, wsl bool, stdout io.Writer) error {
 	data, err := os.ReadFile(credentialPath(home, name))
 	if err != nil {
 		return fmt.Errorf("read encrypted credential: %w", err)
 	}
-	conn, err := dialAgent()
+	conn, err := dialAgent(wsl)
 	if err != nil {
 		return err
 	}

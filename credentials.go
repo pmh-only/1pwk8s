@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -44,14 +45,21 @@ func credentialPath(home, name string) string {
 	return filepath.Join(home, ".kube", "credentials", filename+".enc")
 }
 
-func dialAgent() (net.Conn, error) {
-	socket := os.Getenv("SSH_AUTH_SOCK")
-	if socket == "" {
-		return nil, errors.New("SSH_AUTH_SOCK is not set; start ssh-agent and load an SSH key")
+type agentConnection interface {
+	io.ReadWriteCloser
+	SetDeadline(time.Time) error
+}
+
+func dialAgent(wsl bool) (agentConnection, error) {
+	var conn agentConnection
+	var err error
+	if wsl {
+		conn, err = dialWSLAgent()
+	} else {
+		conn, err = dialUnixAgent()
 	}
-	conn, err := net.DialTimeout("unix", socket, 5*time.Second)
 	if err != nil {
-		return nil, fmt.Errorf("connect to ssh-agent: %w", err)
+		return nil, err
 	}
 	if err := setAgentDeadline(conn); err != nil {
 		conn.Close()
@@ -60,7 +68,19 @@ func dialAgent() (net.Conn, error) {
 	return conn, nil
 }
 
-func setAgentDeadline(conn net.Conn) error {
+func dialUnixAgent() (net.Conn, error) {
+	socket := os.Getenv("SSH_AUTH_SOCK")
+	if socket == "" {
+		return nil, errors.New("SSH_AUTH_SOCK is not set; start ssh-agent and load an SSH key")
+	}
+	conn, err := net.DialTimeout("unix", socket, 5*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("connect to ssh-agent: %w", err)
+	}
+	return conn, nil
+}
+
+func setAgentDeadline(conn agentConnection) error {
 	if err := conn.SetDeadline(time.Now().Add(2 * time.Minute)); err != nil {
 		return fmt.Errorf("set ssh-agent timeout: %w", err)
 	}
@@ -93,7 +113,7 @@ func findKey(client agent.ExtendedAgent, fingerprint string, menu *terminalMenu)
 	}
 	switch len(supported) {
 	case 0:
-		return nil, errors.New("no supported SSH keys are loaded; add an Ed25519 or RSA key with ssh-add")
+		return nil, errors.New("no supported SSH keys are loaded; add an Ed25519 or RSA key to the SSH agent")
 	case 1:
 		return supported[0], nil
 	default:
@@ -103,7 +123,7 @@ func findKey(client agent.ExtendedAgent, fingerprint string, menu *terminalMenu)
 
 func selectKey(keys []*agent.Key, menu *terminalMenu) (*agent.Key, error) {
 	if menu == nil {
-		return nil, errors.New("multiple supported SSH keys are loaded; run ssh-add -l and select one with --key")
+		return nil, errors.New("multiple supported SSH keys are loaded; select one with --key SHA256:FINGERPRINT")
 	}
 	options := make([]string, len(keys))
 	for index, key := range keys {

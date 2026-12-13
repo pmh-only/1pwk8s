@@ -50,6 +50,21 @@ For manual decryption, run `1pwk8s decrypt NAME`. This
 prints a plaintext Kubernetes `ExecCredential` JSON object to stdout; normal
 `kubectl` use reads it through a pipe.
 
+### Windows SSH agent from WSL
+
+With WSL interoperability enabled and `powershell.exe` available on `PATH`,
+run the Windows OpenSSH Authentication Agent (`ssh-agent.exe`) and load an
+Ed25519 or RSA key into it with `ssh-add.exe`. Use `ssh-add.exe -l` from WSL to
+check the Windows agent's keys.
+
+```sh
+1pwk8s encrypt --wsl
+1pwk8s decrypt --wsl NAME
+```
+
+`encrypt --wsl` records the mode in the kubeconfig exec entry so `kubectl`
+can also use the Windows agent for automatic decryption.
+
 ## Supported credentials
 
 - Inline bearer tokens.

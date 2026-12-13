@@ -35,7 +35,7 @@ func kubeconfigPath(home, explicit string) (string, error) {
 	return filepath.Abs(path)
 }
 
-func encryptUser(home, configPath, name, fingerprint string) (string, error) {
+func encryptUser(home, configPath, name, fingerprint string, wsl bool) (string, error) {
 	// Update the target so that an existing kubeconfig symlink stays in place.
 	target, err := filepath.EvalSymlinks(configPath)
 	if err != nil {
@@ -83,10 +83,14 @@ func encryptUser(home, configPath, name, fingerprint string) (string, error) {
 	user.ClientCertificateData = nil
 	user.ClientKey = ""
 	user.ClientKeyData = nil
+	args := []string{"decrypt"}
+	if wsl {
+		args = append(args, "--wsl")
+	}
 	user.Exec = &clientcmdapi.ExecConfig{
 		APIVersion:      execAPIVersion,
 		Command:         executable,
-		Args:            []string{"decrypt", "--", name},
+		Args:            append(args, "--", name),
 		InteractiveMode: clientcmdapi.NeverExecInteractiveMode,
 	}
 	updated, err := clientcmd.Write(*config)
@@ -95,7 +99,7 @@ func encryptUser(home, configPath, name, fingerprint string) (string, error) {
 	}
 	defer clear(updated)
 
-	conn, err := dialAgent()
+	conn, err := dialAgent(wsl)
 	if err != nil {
 		return "", err
 	}
