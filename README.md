@@ -4,6 +4,9 @@
 and configures `kubectl` to decrypt them on demand using a key loaded in
 `ssh-agent`.
 
+## Demo
+[demo.webm](https://github.com/user-attachments/assets/cdaa417b-46dc-46fb-a6a5-4e152fa4bc0a)
+
 ## Install
 
 Download a prebuilt binary for Linux or macOS (amd64 or arm64) from
