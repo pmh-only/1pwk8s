@@ -53,11 +53,18 @@ func dialAgent() (net.Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect to ssh-agent: %w", err)
 	}
-	if err := conn.SetDeadline(time.Now().Add(2 * time.Minute)); err != nil {
+	if err := setAgentDeadline(conn); err != nil {
 		conn.Close()
-		return nil, fmt.Errorf("set ssh-agent timeout: %w", err)
+		return nil, err
 	}
 	return conn, nil
+}
+
+func setAgentDeadline(conn net.Conn) error {
+	if err := conn.SetDeadline(time.Now().Add(2 * time.Minute)); err != nil {
+		return fmt.Errorf("set ssh-agent timeout: %w", err)
+	}
+	return nil
 }
 
 func findKey(client agent.ExtendedAgent, fingerprint string) (*agent.Key, error) {
@@ -65,7 +72,7 @@ func findKey(client agent.ExtendedAgent, fingerprint string) (*agent.Key, error)
 	if err != nil {
 		return nil, fmt.Errorf("list ssh-agent keys: %w", err)
 	}
-	var selected *agent.Key
+	var supported []*agent.Key
 	for _, key := range keys {
 		if fingerprint != "" && ssh.FingerprintSHA256(key) != fingerprint {
 			continue
@@ -79,18 +86,19 @@ func findKey(client agent.ExtendedAgent, fingerprint string) (*agent.Key, error)
 		if fingerprint != "" {
 			return key, nil
 		}
-		if selected != nil {
-			return nil, errors.New("multiple supported SSH keys are loaded; run ssh-add -l and select one with --key")
-		}
-		selected = key
-	}
-	if selected != nil {
-		return selected, nil
+		supported = append(supported, key)
 	}
 	if fingerprint != "" {
 		return nil, fmt.Errorf("SSH key %s is not loaded in ssh-agent", fingerprint)
 	}
-	return nil, errors.New("no supported SSH keys are loaded; add an Ed25519 or RSA key with ssh-add")
+	switch len(supported) {
+	case 0:
+		return nil, errors.New("no supported SSH keys are loaded; add an Ed25519 or RSA key with ssh-add")
+	case 1:
+		return supported[0], nil
+	default:
+		return selectKey(supported)
+	}
 }
 
 func credentialCipher(client agent.ExtendedAgent, key *agent.Key, salt []byte) (cipher.AEAD, error) {
@@ -130,11 +138,7 @@ func credentialCipher(client agent.ExtendedAgent, key *agent.Key, salt []byte) (
 	return cipher.NewGCMWithRandomNonce(block)
 }
 
-func sealCredential(client agent.ExtendedAgent, name, fingerprint string, status *authv1.ExecCredentialStatus) ([]byte, error) {
-	key, err := findKey(client, fingerprint)
-	if err != nil {
-		return nil, err
-	}
+func sealCredential(client agent.ExtendedAgent, key *agent.Key, name string, status *authv1.ExecCredentialStatus) ([]byte, error) {
 	salt := make([]byte, saltSize)
 	if _, err := rand.Read(salt); err != nil {
 		return nil, err

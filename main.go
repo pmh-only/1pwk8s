@@ -17,7 +17,8 @@ const usage = `Usage:
   1pwk8s encrypt [--kubeconfig PATH] [--user NAME] [--key SHA256:FINGERPRINT]
   1pwk8s decrypt [--] NAME
 
-Encrypt defaults to the current context's user. Decrypt prints a Kubernetes
+Encrypt defaults to the current context's user and offers a menu if multiple
+supported SSH keys are loaded and --key is omitted. Decrypt prints a Kubernetes
 ExecCredential and is called automatically by kubectl after encryption.`
 
 const execAPIVersion = "client.authentication.k8s.io/v1"

@@ -27,7 +27,9 @@ kubectl get namespaces
 
 `encrypt` defaults to the current context's user in `$KUBECONFIG` (if it names a
 single file) or `~/.kube/config`. Use `--kubeconfig` and `--user` to select a
-specific file and user. When multiple supported keys are loaded, use `ssh-add -l`
+specific file and user. When multiple supported keys are loaded and `--key` is
+omitted, the terminal menu shows each key's type, fingerprint, and comment.
+Enter its number to select it, or `q` to cancel. For scripts, use `ssh-add -l`
 to find the fingerprint and pass it as `--key SHA256:...`.
 
 The command rewrites the selected user as an exec plugin and records the

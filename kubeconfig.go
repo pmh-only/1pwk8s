@@ -99,7 +99,16 @@ func encryptUser(home, configPath, name, fingerprint string) (string, error) {
 		return "", err
 	}
 	defer conn.Close()
-	encrypted, err := sealCredential(agent.NewClient(conn), name, fingerprint, status)
+	client := agent.NewClient(conn)
+	key, err := findKey(client, fingerprint)
+	if err != nil {
+		return "", err
+	}
+	// Give the signing request its own timeout after the key selection.
+	if err := setAgentDeadline(conn); err != nil {
+		return "", err
+	}
+	encrypted, err := sealCredential(client, key, name, status)
 	if err != nil {
 		return "", err
 	}

@@ -11,17 +11,21 @@ import (
 )
 
 func TestCredentialAuthentication(t *testing.T) {
-	_, key, err := ed25519.GenerateKey(rand.Reader)
+	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	client := agent.NewKeyring().(agent.ExtendedAgent)
-	if err := client.Add(agent.AddedKey{PrivateKey: key}); err != nil {
+	if err := client.Add(agent.AddedKey{PrivateKey: privateKey}); err != nil {
+		t.Fatal(err)
+	}
+	key, err := findKey(client, "")
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	status := &authv1.ExecCredentialStatus{Token: "example-token"}
-	data, err := sealCredential(client, "alice", "", status)
+	data, err := sealCredential(client, key, "alice", status)
 	if err != nil {
 		t.Fatal(err)
 	}
